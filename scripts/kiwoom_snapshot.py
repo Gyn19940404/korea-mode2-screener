@@ -81,6 +81,7 @@ def main():
     p.add_argument("--codes", nargs="+", default=["005930","000660","034020"])
     p.add_argument("--all", action="store_true")
     p.add_argument("--save", action="store_true")
+    p.add_argument("--require-today", action="store_true", help="Fail when any quote has an earlier source trading date; useful for automatic captures")
     p.add_argument("--batch-size", type=int, default=20)
     args=p.parse_args()
     if not 1 <= args.batch_size <= 20:
@@ -124,22 +125,24 @@ def main():
                 print(f'{r["code"]:<6} {r["trade_date"]}  {r["last_trade_time"]:>8}  {r["price_won"]:>11,}  '
                       f'{r["change_pct"]:>9}  {r["volume_shares"]:>12,}  '
                       f'{r["turnover_million_won"]/100:>13,.2f}  {str(r["market_cap_100m_won"]):>9}')
+        prior=sum(r["date_status"]=="prior_session" for r in records.values())
         if args.save and records:
             folder=ROOT/".kiwoom-private"/"snapshots"
             folder.mkdir(parents=True,exist_ok=True)
-            state="partial" if missing else "complete"
+            state="partial" if missing else ("prior_session" if prior else "complete")
             dest=folder/f'{started.strftime("%Y%m%d_%H%M%S_%f")}_{args.venue}_{state}.csv'
             with dest.open("w", encoding="utf-8-sig",newline="") as f:
                 w=csv.DictWriter(f,fieldnames=FIELDS);w.writeheader();w.writerows(records.values())
             print("Private local CSV:",dest)
-        prior=sum(r["date_status"]=="prior_session" for r in records.values())
         print(f"Received {len(records)}/{len(codes)}; missing {len(missing)}; prior-session dates {prior}.")
         if missing:
             print("Missing codes:", " ".join(sorted(missing)[:25]))
         print("Capture start:",started.isoformat(), "end:",datetime.now(KST).isoformat())
         print("Quote time is the source last trade time, not capture time. A prior-session date is not live data.")
         print("No website or repository data changed.")
-        return 1 if missing else 0
+        if args.require_today and prior:
+            print("Freshness check failed: prior-session quotes must not be treated as today\'s market data.")
+        return 1 if missing or (args.require_today and prior) else 0
     except KiwoomError as exc:
         print("Snapshot failed:",exc)
         return 1
