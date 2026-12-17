@@ -18,7 +18,7 @@ FIELDS = ["collected_at_kst", "trade_date", "last_trade_time", "quote_time",
           "code", "name", "market", "requested_venue", "response_code",
           "price_won", "open_won", "high_won", "low_won", "change_pct",
           "volume_shares", "turnover_million_won", "market_cap_100m_won",
-          "source_tr", "date_status"]
+          "source_tr", "date_status", "target_slot_kst"]
 
 def optional_int(data, key):
     if str(data.get(key, "")).strip() in ("", "-", "None"):
@@ -82,6 +82,8 @@ def main():
     p.add_argument("--all", action="store_true")
     p.add_argument("--save", action="store_true")
     p.add_argument("--require-today", action="store_true", help="Fail when any quote has an earlier source trading date; useful for automatic captures")
+    p.add_argument("--slot", choices=["manual","0930","1200","1430","2010"], default="manual")
+    p.add_argument("--market-day-check", action="store_true", help="Check current trade date on liquid stocks before a full-market capture")
     p.add_argument("--batch-size", type=int, default=20)
     args=p.parse_args()
     if not 1 <= args.batch_size <= 20:
@@ -93,6 +95,11 @@ def main():
         client.authenticate()
         print("Kiwoom authentication OK (token not printed)")
         market_map={}
+        if args.market_day_check:
+            probe=fetch_batch(client, ["005930","000660","034020"], args.venue, market_map)
+            if not any(x["date_status"] == "same_day" for x in probe.values()):
+                print("No current-session quotes in market-day probe. Holiday, stale data, or delayed opening; capture skipped.")
+                return 2
         if args.all:
             for market in ("KOSPI","KOSDAQ"):
                 stock_list=client.stock_list(market)
@@ -118,6 +125,8 @@ def main():
                 print(f"Batch {idx//args.batch_size+1} failed: {exc}")
             if args.all and (idx//args.batch_size+1)%10==0:
                 print(f"Progress: {len(records)}/{len(codes)} rows")
+        for row in records.values():
+            row["target_slot_kst"] = args.slot
         missing=set(codes)-set(records)
         if not args.all:
             print("Code   Date        Last trade   Price(KRW)   Change(%)      Volume   Turnover(100M)   Cap(100M)")
@@ -130,7 +139,7 @@ def main():
             folder=ROOT/".kiwoom-private"/"snapshots"
             folder.mkdir(parents=True,exist_ok=True)
             state="partial" if missing else ("prior_session" if prior else "complete")
-            dest=folder/f'{started.strftime("%Y%m%d_%H%M%S_%f")}_{args.venue}_{state}.csv'
+            dest=folder/f'{started.strftime("%Y%m%d_%H%M%S_%f")}_{args.slot}_{args.venue}_{state}.csv'
             with dest.open("w", encoding="utf-8-sig",newline="") as f:
                 w=csv.DictWriter(f,fieldnames=FIELDS);w.writeheader();w.writerows(records.values())
             print("Private local CSV:",dest)
