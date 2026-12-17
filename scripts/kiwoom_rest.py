@@ -84,7 +84,9 @@ class KiwoomClient:
                 rc = str(data.get("return_code", "unknown"))
                 rc = rc if re.fullmatch(r"\d{1,10}", rc) else "unknown"
                 # Never print returned bodies, which may contain credentials/tokens.
-                raise KiwoomError(f"Kiwoom return_code={rc}; check official error guide and IP registration")
+                embedded = re.search(r"\[(\d{3,5}):|CODE=(\d{3,5})", str(data.get("return_msg", "")))
+                specific = (embedded.group(1) or embedded.group(2)) if embedded else "unknown"
+                raise KiwoomError(f"Kiwoom return_code={rc}; detail_code={specific}; check official error guide and IP registration")
             return data, res.headers
         raise KiwoomError("Kiwoom request exhausted retries")
 
