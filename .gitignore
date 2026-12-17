@@ -1,0 +1,19 @@
+# Transient diagnostics: retain via Actions artifacts, not git history
+*_diagnostic.csv
+*_diagnostic.json
+krx_official_failure.json
+daily_update_attempt.log
+data_audit_report.md
+stocks_data.tmp.js
+_site/
+.data_cache/nxt_time_samples.json
+# Local API credentials and private market database
+.env
+.env.*
+*_appkey.txt
+*_appsecret.txt
+.kiwoom-private/
+*.sqlite3
+*.sqlite3-*
+__pycache__/
+*.pyc

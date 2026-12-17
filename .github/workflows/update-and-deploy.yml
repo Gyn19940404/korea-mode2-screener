@@ -107,14 +107,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: website-data-audit
-          path: data_audit_report.md
+          path: |
+            data_audit_report.md
+            turnover_raw_diagnostic.csv
+            nxt_session_diagnostic.json
+            universe_type_diagnostic.csv
+            trading_status_diagnostic.csv
           if-no-files-found: ignore
 
       - name: Commit generated data
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add stocks_data.js .data_cache/ turnover_raw_diagnostic.csv nxt_session_diagnostic.json universe_type_diagnostic.csv trading_status_diagnostic.csv 2>/dev/null || true
+          git add -- stocks_data.js .data_cache/history_cache.json.gz .data_cache/sector_map.json
           if git diff --cached --quiet; then
             echo "数据文件没有变化"
           else
@@ -127,10 +132,15 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Prepare public website files
+        run: |
+          mkdir -p _site
+          cp index.html stocks_data.js _site/
+
       - name: Upload current site to Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
       - name: Deploy current site to Pages
         id: deployment
